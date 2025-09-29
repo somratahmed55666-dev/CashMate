@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <title>Cashmate Mini App</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=0">
+    
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    
+    <script async="async" data-cfasync="false" src="//tg-sdk.monetag.com/js/sdk.js" data-zone-id="YOUR_MONETAG_ZONE_ID"></script>
+
+    <script src="https://www.gstatic.com/firebasejs/10.9.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.9.0/firebase-database-compat.js"></script>
+    
+    <style>
+        /* CSS for Telegram Mini App Theme */
+        body { font-family: sans-serif; text-align: center; padding: 20px; background-color: var(--tg-theme-bg-color); color: var(--tg-theme-text-color); margin: 0; display: flex; flex-direction: column; align-items: center; min-height: 100vh; }
+        .container { max-width: 600px; margin: 0 auto; }
+        h2 { border-bottom: 2px solid var(--tg-theme-link-color, #007bff); padding-bottom: 10px; margin-top: 30px; }
+        .balance-box { background-color: var(--tg-theme-secondary-bg-color, #e9ecef); padding: 15px; border-radius: 8px; margin-bottom: 20px; }
+        .card { background-color: var(--tg-theme-secondary-bg-color, #ffffff); padding: 15px; border-radius: 8px; margin-top: 15px; text-align: left; }
+        .main-button, .action-button { background-color: var(--tg-theme-button-color, #0088cc); color: var(--tg-theme-button-text-color, #ffffff); padding: 10px 20px; border: none; border-radius: 5px; cursor: pointer; margin: 5px; }
+        .wallet-input, .number-input { width: calc(100% - 22px); padding: 10px; margin-bottom: 10px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; }
+        .error { color: red; margin-top: 10px; }
+        #main-content { display: none; }
+        #admin-panel { display: none; text-align: left; padding: 20px; }
+        #gate-screen { padding-top: 100px; }
+        #user-referral-link-display { display: block; margin: 10px 0; padding: 10px; border: 1px dashed var(--tg-theme-text-color); word-wrap: break-word; }
+        .admin-card { background-color: var(--tg-theme-secondary-bg-color); padding: 15px; border-radius: 8px; margin-bottom: 10px; }
+        .withdraw-list, .user-list { list-style: none; padding: 0; }
+        .withdraw-list li, .user-list li { border-bottom: 1px solid #ccc; padding: 10px 0; margin-bottom: 5px; font-size: 14px; }
+        .action-btn { margin-left: 10px; padding: 5px 10px; font-size: 12px; }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        
+        <div id="gate-screen">
+            <h2>অ্যাপটি ব্যবহার করার আগে</h2>
+            <p>এই অ্যাপটি ব্যবহার করার জন্য আপনাকে আমাদের টেলিগ্রাম চ্যানেলে যুক্ত হতে হবে।</p>
+            <a href="https://t.me/cashmate66" target="_blank">
+                <button class="main-button">চ্যানেলে যুক্ত হন</button>
+            </a>
+            <p style="margin-top: 20px;">যুক্ত হওয়ার পর আবার অ্যাপটি খুলুন বা **"প্রবেশ করুন"** বাটনে ক্লিক করুন।</p>
+            <button class="action-button" onclick="checkSubscriptionStatus()">প্রবেশ করুন</button>
+            <p style="margin-top: 20px;"><a href="#" onclick="showAdminLogin(event)">অ্যাডমিন লগইন</a></p>
+            <p class="error" id="subscription-status"></p>
+        </div>
+
+        <div id="admin-login-screen" style="display: none; padding-top: 50px;">
+            <h2>অ্যাডমিন প্যানেল প্রবেশ</h2>
+            <input type="password" id="admin-password" class="wallet-input" placeholder="পাসওয়ার্ড দিন">
+            <button class="main-button" onclick="attemptAdminLogin()">প্রবেশ করুন</button>
+            <p class="error" id="admin-login-error"></p>
+            <p style="margin-top: 20px;"><a href="#" onclick="hideAdminLogin(event)">ইউজার প্যানেলে ফিরে যান</a></p>
+        </div>
+
+        <div id="main-content">
+            <div class="balance-box">
+                <p>বর্তমান ব্যালেন্স:</p>
+                <h1 id="current-balance">৳ 0.00</h1>
+                <p id="referral-info">রেফারেল প্রয়োজন: <span id="ref-needed">23</span> টি</p>
+            </div>
+            
+            <button class="action-button" id="viewAdBtn" onclick="showAdFunction()">বিজ্ঞাপন দেখুন (৳6)</button>
+            
+            <h2>উইথড্র করুন</h2>
+            <div class="card">
+                <p>নূন্যতম উইথড্র: ৳500 | সর্বোচ্চ উইথড্র: ৳1000</p>
+                <input type="number" id="withdraw-amount" class="wallet-input" placeholder="উইথড্র পরিমাণ (৳)">
+                <p class="error" id="withdraw-error"></p>
+                <button class="action-button" onclick="requestWithdrawal()">উইথড্র রিকুয়েস্ট করুন</button>
+            </div>
+
+            <h2>পেমেন্ট ওয়ালেট সেটআপ</h2>
+            <div class="card">
+                <p>আপনার পেমেন্ট মাধ্যম সেট করুন (বিকাশ/নগদ):</p>
+                <select id="payment-method" class="wallet-input">
+                    <option value="none">পেমেন্ট মাধ্যম নির্বাচন করুন</option>
+                    <option value="bkash">বিকাশ</option>
+                    <option value="nagad">নগদ</option>
+                </select>
+                <input type="number" id="wallet-number" class="number-input" placeholder="১১-ডিজিটের মোবাইল নাম্বার (শুরুতে 0 সহ)" maxlength="11">
+                <button class="action-button" onclick="saveWallet()">ওয়ালেট সেভ করুন</button>
+                <p id="wallet-status" style="margin-top: 10px; color: green;"></p>
+            </div>
+
+            <h2>রেফারেল স্ট্যাটাস</h2>
+            <div class="card">
+                <p>আপনার রেফারেল কোড: <span id="user-referral-code">Loading...</span></p>
+                <p>আপনার রেফারেল লিংক:</p>
+                <span id="user-referral-link-display">Loading...</span>
+                <button class="action-button" onclick="copyReferralLink()">লিংক কপি করুন</button>
+                <p>বর্তমান রেফারেল: <span id="current-referrals">0</span> টি</p>
+                <p>উইথড্র করার জন্য প্রয়োজনীয় রেফারেল: <span style="font-weight: bold;">23 টি</span></p>
+                <p>প্রতি রেফারেলের জন্য পাবেন: <span style="font-weight: bold;">৳24</span> (উইথড্রলের সময়)</p>
+            </div>
+        </div>
+        
+        <div id="admin-panel">
+            <h1>🛡️ অ্যাডমিন ড্যাশবোর্ড</h1>
+            <button class="action-button" onclick="loadWithdrawals()">উইথড্র রিকুয়েস্ট রিফ্রেশ করুন</button>
+            
+            <h2>উইথড্র রিকোয়েস্টসমূহ</h2>
+            <div class="admin-card">
+                <ul id="withdrawal-requests" class="withdraw-list">
+                    <li>কোনো রিকোয়েস্ট নেই।</li>
+                </ul>
+            </div>
+            
+            <h2>ইউজার কাস্টমাইজেশন</h2>
+            <div class="admin-card">
+                <input type="number" id="target-user-id" class="wallet-input" placeholder="ইউজার Telegram ID">
+                <input type="number" id="new-balance" class="wallet-input" placeholder="নতুন ব্যালেন্স (৳)">
+                <input type="number" id="new-referrals" class="wallet-input" placeholder="নতুন রেফারেল সংখ্যা">
+                <button class="action-button" onclick="customizeUserAccount()">অ্যাকাউন্ট আপডেট করুন</button>
+                <p class="error" id="customize-status"></p>
+                <hr>
+                <p>সকল ইউজার (সর্বাধিক ১০০ জন):</p>
+                <button class="action-button" onclick="loadAllUsers()">সকল ইউজার লোড করুন</button>
+                <ul id="all-users-list" class="user-list">
+                    <li>ইউজার লিস্ট লোড করা হয়নি।</li>
+                </ul>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // ======================================================
+        // FIREBASE INITIALIZATION (Compat version for GitHub)
+        // ======================================================
+        const firebaseConfig = {
+            apiKey: "AIzaSyCQiJMQrW-nxbF10TcPzyKnsVoqW4QKnJg",
+            authDomain: "cash-mate-3dccc.firebaseapp.com",
+            projectId: "cash-mate-3dccc",
+            databaseURL: "https://cash-mate-3dccc-default-rtdb.asia-southeast1.firebasedatabase.app",
+            storageBucket: "cash-mate-3dccc.firebasestorage.app",
+            messagingSenderId: "927592872113",
+            appId: "1:927592872113:web:ad6d90632d2b7585c20a90",
+            measurementId: "G-C4JNW950XL"
+        };
+
+        const app = firebase.initializeApp(firebaseConfig);
+        const database = firebase.database(app); 
+        
+        // Firebase Compat API Shorthands
+        const dbRefFunc = database.ref.bind(database);
+        const onValueFunc = database.ref.bind(database);
+        const updateFunc = (ref, data) => ref.update(data);
+        const setFunc = (ref, data) => ref.set(data);
+        const getFunc = (ref) => ref.once('value');
+        const queryFunc = (ref, ...params) => ref.orderByKey().limitToFirst(params[0].limit);
+        
+        // ======================================================
+        // অ্যাডমিন এবং অ্যাপ কনফিগারেশন
+        // ======================================================
+        const CHANNEL_LINK = "https://t.me/cashmate66"; 
+        const YOUR_BOT_USERNAME = "Cashmate";
+        
+        // **আপনার শর্ত অনুযায়ী অ্যাডমিন সেটিংস**
+        const ADMIN_PASSWORD = "Nokia123456";
+        const ADMIN_TELEGRAM_ID = "7156752824"; 
+
+        const MIN_REFERRALS_FOR_WITHDRAW = 23;
+        const EARN_PER_AD = 6; 
+        const MIN_WITHDRAW = 500; 
+        const MAX_WITHDRAW = 1000; 
+
+        let tgUserId = null; 
+        let dbRef = null; 
+        let userData = { balance: 0, referrals: 0, wallet: { method: '', number: '' } };
+
+        // ======================================================
+        // অ্যাডমিন প্যানেল লজিক
+        // ======================================================
+        function showAdminLogin(e) {
+            e.preventDefault();
+            document.getElementById('gate-screen').style.display = 'none';
+            document.getElementById('admin-login-screen').style.display = 'block';
+        }
+
+        function hideAdminLogin(e) {
+            e.preventDefault();
+            document.getElementById('admin-login-screen').style.display = 'none';
+            document.getElementById('gate-screen').style.display = 'block';
+        }
+
+        function attemptAdminLogin() {
+            const password = document.getElementById('admin-password').value;
+            const errorBox = document.getElementById('admin-login-error');
+            errorBox.textContent = '';
+            
+            if (password !== ADMIN_PASSWORD) {
+                errorBox.textContent = 'পাসওয়ার্ড ভুল।';
+                return;
+            }
+            
+            if (tgUserId !== ADMIN_TELEGRAM_ID) {
+                errorBox.textContent = `পাসওয়ার্ড সঠিক হলেও আপনি এই প্যানেলের অ্যাডমিন নন। শুধুমাত্র ${ADMIN_TELEGRAM_ID} ID দ্বারা প্রবেশ করা যাবে।`;
+                return;
+            }
+            
+            document.getElementById('admin-login-screen').style.display = 'none';
+            document.getElementById('admin-panel').style.display = 'block';
+            Telegram.WebApp.showAlert('অ্যাডমিন প্যানেলে স্বাগতম!');
+            loadWithdrawals(); 
+        }
+        
+        function loadWithdrawals() {
+            const listElement = document.getElementById('withdrawal-requests');
+            listElement.innerHTML = '<li>রিকোয়েস্ট লোড হচ্ছে...</li>';
+            
+            const withdrawRef = dbRefFunc('withdrawals');
+            getFunc(withdrawRef).then((snapshot) => {
+                const requests = snapshot.val();
+                listElement.innerHTML = ''; 
+                if (!requests) {
+                    listElement.innerHTML =
